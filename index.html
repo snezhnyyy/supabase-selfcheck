@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <title>Supabase access self-check</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f2f6f4;
+      --surface: #fff;
+      --code: #f5f8f7;
+      --text: #172923;
+      --muted: #486057;
+      --border: #b7c9c0;
+      --accent: #086449;
+      --button-text: #fff;
+      --positive: #e4f6ed;
+      --danger: #a62238;
+      font: 100%/1.55 system-ui, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #101a17;
+        --surface: #182621;
+        --code: #101c18;
+        --text: #ebf5ef;
+        --muted: #b3c9bd;
+        --border: #456358;
+        --accent: #83e4b9;
+        --button-text: #10241c;
+        --positive: #1b3d30;
+        --danger: #ff9eac;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--text); }
+    main { max-width: 52rem; margin: 0 auto; padding: clamp(1rem, 4vw, 2.5rem); }
+    header { border-top: 4px solid var(--accent); padding-block: 1.4rem; }
+    h1, h2, h3, h4 { line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+    h1 { font-size: clamp(2rem, 6vw, 3.1rem); letter-spacing: -.045em; }
+    h2 { font-size: 1.3rem; }
+    h3 { font-size: 1.15rem; }
+    p { margin: .65rem 0 0; overflow-wrap: anywhere; }
+    section, footer { margin-block: 1rem; }
+    .panel, .finding {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: .9rem;
+      padding: clamp(1rem, 3vw, 1.5rem);
+    }
+    .muted { color: var(--muted); }
+    .small, .status { font-size: .9rem; }
+    .toolbar, .chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .65rem;
+      margin-top: .85rem;
+    }
+    button, a, summary { cursor: pointer; }
+    button {
+      background: var(--accent);
+      color: var(--button-text);
+      border: 1px solid var(--accent);
+      border-radius: .5rem;
+      padding: .5rem .85rem;
+      min-height: 2.75rem;
+      font: inherit;
+      font-weight: 650;
+    }
+    .secondary { background: transparent; color: var(--accent); }
+    button:hover { text-decoration: underline; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    a { color: var(--accent); font-weight: 650; }
+    pre, textarea, code { font-family: ui-monospace, Consolas, monospace; }
+    pre, textarea {
+      background: var(--code);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      padding: .75rem;
+      font-size: .875rem;
+    }
+    pre { margin: .85rem 0 0; overflow: auto; max-height: 16rem; }
+    code { overflow-wrap: anywhere; }
+    label { display: block; font-weight: 650; margin: .85rem 0 .35rem; }
+    textarea { display: block; width: 100%; min-height: 8rem; resize: vertical; }
+    .error { color: var(--danger); }
+    .error:empty { display: none; }
+    .chips { list-style: none; padding: 0; margin-bottom: 0; }
+    .chip {
+      color: var(--chip-text);
+      background: var(--chip-bg);
+      border-radius: 2rem;
+      padding: .18rem .65rem;
+      font-size: .875rem;
+      font-weight: 650;
+    }
+    .critical { --chip-text: #871732; --chip-bg: #ffdee6; }
+    .high { --chip-text: #813719; --chip-bg: #ffe3d4; }
+    .medium { --chip-text: #664b00; --chip-bg: #fff0b7; }
+    .low { --chip-text: #175758; --chip-bg: #d3f3f1; }
+    .info { --chip-text: #344773; --chip-bg: #e4ecff; }
+    .positive { background: var(--positive); border-radius: .5rem; padding: .75rem; margin-top: 1rem; }
+    .finding { margin-top: .85rem; }
+    .finding h3 { margin-top: .6rem; }
+    .finding h4, details { margin-top: 1rem; }
+    summary { font-weight: 650; }
+    footer { padding-bottom: .75rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Supabase access self-check</h1>
+      <p>Find open RLS policies, public buckets and risky grants in 2 minutes. Runs 100% in your browser.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="step-one">
+      <h2 id="step-one">Step 1 · Copy the export SQL</h2>
+      <p class="muted">The query reads only schema metadata, including policies, grants, bucket configuration and function settings. It reads no application row data or secrets.</p>
+      <pre tabindex="0" aria-label="Export SQL"><code id="export-sql"></code></pre>
+      <div class="toolbar">
+        <button type="button" id="copy-export">Copy SQL</button>
+        <span class="status muted" id="export-status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="step-two">
+      <h2 id="step-two">Step 2 · Paste the result</h2>
+      <p id="paste-help" class="muted">Run it in Supabase → SQL Editor, then copy the result cell.</p>
+      <form id="check-form">
+        <label for="audit-json">Audit JSON</label>
+        <textarea id="audit-json" spellcheck="false" autocomplete="off" aria-describedby="paste-help input-error"></textarea>
+        <p id="input-error" class="error" role="alert"></p>
+        <div class="toolbar"><button type="submit">Check</button></div>
+      </form>
+    </section>
+
+    <section id="results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title" tabindex="-1">Results</h2>
+      <ul id="counts" class="chips" aria-label="Findings by severity"></ul>
+      <p id="positive" class="positive" hidden>No Critical or High findings in this export. A policy review can't catch app-logic issues.</p>
+      <div id="findings"></div>
+    </section>
+
+    <footer class="panel">
+      <p>Want a human to confirm these, check one workflow end-to-end and fix it? $99 review / $249 with fix PR.</p>
+      <p><a id="review-link" href="https://claude.ai/artifact/R3qW3csYbAgtW2UhAPrcjU" rel="noreferrer" target="_blank">See a sample review report →</a></p>
+      <p class="small muted">This automated check uses heuristics and may report false positives. Only run it on projects you own.</p>
+    </footer>
+  </main>
+  <script type="module">
+export const severities = ['Critical', 'High', 'Medium', 'Low', 'Info'];
+const apiRoles = ['anon', 'authenticated'];
+const sections = ['tables', 'policies', 'table_grants', 'column_grants', 'views', 'functions', 'buckets'];
+const dataPrivileges = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']);
+const sensitiveColumn = /^(plan|role|is_admin|admin|credits|balance|tier|subscription.*|stripe_.*|paid|is_paid|price.*|owner_id)$/i;
+const memberTable = /member|role|team|org|admin|permission|invite/i;
+
+export function parseExport(json) {
+  let input;
+  try {
+    input = JSON.parse(json.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('The export file is not valid JSON.');
+  }
+  if (Array.isArray(input)) {
+    if (input.length !== 1 || !input[0]?.audit) {
+      throw new Error('Expected one SQL result row containing audit.');
+    }
+    [input] = input;
+  }
+  const audit = input?.audit ?? input;
+  if (!audit?.meta || sections.some((key) => !Array.isArray(audit[key]))) {
+    throw new Error('The JSON is missing metadata or required audit arrays. Export it with export.sql.');
+  }
+  return audit;
+}
+
+// Tokenize before simplifying so strings and quoted identifiers keep their contents.
+// This recognizes a small set of catalog predicates, with no SQL evaluation.
+function normalize(expr) {
+  const tokens = expr?.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|::|[a-z_][\w$]*|\S/gi) ?? [];
+  const normalized = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token === '(' || token === ')') continue;
+    if (token === '::') {
+      const cast = tokens.slice(index + 1, index + 5).join(' ').toLowerCase()
+        .match(/^(?:pg_catalog \. )?(?:character varying|varchar|boolean|bool|text|uuid|name|bpchar)(?= |$)/);
+      if (cast) {
+        index += cast[0].split(' ').length;
+        continue;
+      }
+    }
+    normalized.push(/^['"]/.test(token) ? token : token.toLowerCase());
+  }
+  return normalized.join(' ');
+}
+
+const loginOnly = /^(?:auth \. uid is not null|auth \. role = 'authenticated'|'authenticated' = auth \. role)$/;
+const userId = String.raw`(?:(?:\w+|"[^"]+") \. )*(?:"(?:user_id|member_id|profile_id|account_id|uid|id)"|user_id|member_id|profile_id|account_id|uid|id)`;
+const currentUser = String.raw`(?:auth \. uid|select auth \. uid(?: as (?:\w+|"[^"]+"))?)`;
+const selfOnly = new RegExp(`^(?:${userId} = ${currentUser}|${currentUser} = ${userId})$`);
+const bucketOnly = /^(?:(?:storage \. )?objects \. )?"?bucket_id"? = '(?:''|[^'])*'$|^'(?:''|[^'])*' = (?:(?:storage \. )?objects \. )?"?bucket_id"?$/;
+
+const ident = (name) => '"' + name.replaceAll('"', '""') + '"';
+const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
+const relation = (schema, name) => ident(schema) + '.' + ident(name);
+const apiGrants = (grants) => grants.filter(({ grantee }) => apiRoles.includes(grantee));
+export const packed = (guidance, sql = '') => ({ guidance, sql });
+const policyEvidence = (policy, clauses) => ({ ...policy, matched_clauses: clauses });
+const policyFix = (policy, clauses, guidance) => packed(guidance,
+  'alter policy ' + ident(policy.policyname) + ' on ' + relation(policy.schema, policy.table) +
+  clauses.map((clause) => clause === 'qual' ? '\n  using (false)' : '\n  with check (false)').join('') + ';');
+
+export function analyze(audit) {
+  const findings = [];
+  function add(rule, severity, object, title, evidence, risk, fix, confidence = 'high') {
+    findings.push({ rule, severity, object, title, evidence, risk, fix, confidence });
+  }
+
+  const publicTables = new Map(audit.tables.map((table) => [table.name, table]));
+  for (const table of audit.tables) {
+    const object = 'public.' + table.name;
+    const target = relation('public', table.name);
+    const grants = apiGrants(audit.table_grants.filter((grant) => grant.table === table.name));
+    const columnGrants = apiGrants(audit.column_grants.filter((grant) => grant.table === table.name));
+    const accessGrants = grants.filter(({ privilege }) => dataPrivileges.has(privilege));
+    const policies = audit.policies.filter((policy) => policy.schema === 'public' && policy.table === table.name);
+
+    if (!table.rls_enabled && (accessGrants.length || columnGrants.length)) {
+      const fix = table.kind === 'foreign'
+        ? packed('Remove direct client access, including column-level and inherited grants. Enforce the access rules at the data source or behind an authorized interface.',
+          'revoke all on ' + target + ' from public, anon, authenticated;')
+        : packed('Enable row security and define ownership or membership policies before restoring intended access. Remove client privileges such as TRUNCATE that row security cannot restrict.',
+          'alter table ' + target + ' enable row level security;');
+      add('R1', 'Critical', object, 'API roles can access a table with row security disabled',
+        { rls_enabled: table.rls_enabled, table_grants: accessGrants, column_grants: columnGrants },
+        'Visitors or signed-in users could access or change customer records across accounts, depending on their grants.', fix);
+    }
+
+    const sensitive = table.columns.filter((column) => sensitiveColumn.test(column));
+    const updates = grants.filter(({ privilege }) => privilege === 'UPDATE');
+    const updatePolicies = policies.filter(({ cmd, roles }) =>
+      ['UPDATE', 'ALL'].includes(cmd) && roles.some((role) => ['authenticated', 'public'].includes(role)));
+    if (sensitive.length && updates.length && updatePolicies.length) {
+      const names = sensitive.map(ident).join(', ');
+      add('R5', 'High', object, 'Table-wide updates include sensitive columns: ' + sensitive.join(', '),
+        { columns: sensitive, table_grants: updates, update_policies: updatePolicies },
+        'Users who can edit a row may also be able to change protected settings such as ownership, billing, or account permissions.',
+        packed('Remove broad and sensitive-column UPDATE grants, including inherited grants at their source. Grant UPDATE only on approved editable columns and check who may edit each row.',
+          'revoke update on ' + target + ' from public, anon, authenticated;\n' +
+          'revoke update (' + names + ') on ' + target + ' from public, anon, authenticated;'), 'medium');
+    }
+
+    if (table.rls_enabled && policies.length === 0) {
+      add('R9', 'Info', object, 'Row security is enabled without policies',
+        { rls_enabled: table.rls_enabled, policies },
+        'The application may be unable to access this table through standard client roles.',
+        packed('Confirm deny-all is intended. If access is required, add a policy for the authorized operation and verify the corresponding grant.',
+          '-- Example only for a table whose user_id owns each row.\ncreate policy audit_owner_read on ' +
+          target + '\n  for select to authenticated using (user_id = (select auth.uid()));'));
+    }
+  }
+
+  for (const policy of audit.policies) {
+    const object = policy.schema + '.' + policy.table + ' / ' + policy.policyname;
+    const expressions = ['qual', 'with_check'].map((clause) => [clause, normalize(policy[clause])]);
+    const matching = (pattern) => expressions.filter(([, predicate]) => pattern.test(predicate)).map(([clause]) => clause);
+    const unconditional = matching(/^true$/);
+    const anonymous = policy.roles.some((role) => ['anon', 'public'].includes(role));
+    const write = ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(policy.cmd);
+    if (unconditional.length && (write || (policy.cmd === 'SELECT' && anonymous))) {
+      add('R2', write ? 'Critical' : 'High', object, 'Policy contains an unconditional ' + policy.cmd + ' check',
+        policyEvidence(policy, unconditional),
+        write ? 'A broad write policy can allow users to add, change, or delete records beyond their intended access.'
+          : 'Visitors may be able to read private records that should be limited to their owners or workspace.',
+        policyFix(policy, unconditional, 'The SQL closes the flagged check. Replace it with the required ownership or membership condition and verify overlapping policies.'));
+    }
+
+    const login = matching(loginOnly);
+    if (login.length) {
+      add('R3', 'High', object, 'Policy checks only whether the user is signed in',
+        policyEvidence(policy, login),
+        'Any signed-in user may be able to access or change another customer’s records when this policy supplies the only relevant check.',
+        policyFix(policy, login, 'The SQL closes the flagged check. Replace it with the required ownership or membership condition and verify overlapping policies.'));
+    }
+
+    const table = policy.schema === 'public' ? publicTables.get(policy.table) : undefined;
+    if (table && ['INSERT', 'ALL'].includes(policy.cmd) &&
+        (memberTable.test(table.name) || table.columns.some((column) => column.toLowerCase() === 'role')) &&
+        selfOnly.test(normalize(policy.with_check))) {
+      add('R4', 'Critical', object, 'Membership insert checks only the submitted user ID',
+        policyEvidence(policy, ['with_check']),
+        'Users may be able to grant themselves membership or elevated permissions and gain access to another workspace.',
+        policyFix(policy, ['with_check'], 'The SQL closes the flagged insert check. Require authority in the specific workspace and limit the roles a caller can assign.'), 'medium');
+    }
+
+    if (policy.schema === 'storage' && policy.table === 'objects') {
+      const bucket = matching(bucketOnly);
+      if (bucket.length) {
+        add('R6', 'High', object, 'Storage policy checks only the bucket',
+          policyEvidence(policy, bucket),
+          'Files may be readable, writable, or deletable by users outside the workspace that owns them, depending on the operation.',
+          policyFix(policy, bucket, 'The SQL closes the flagged check. Require ownership or authorized workspace membership as well as the intended bucket.'));
+      }
+    }
+  }
+
+  for (const bucket of audit.buckets.filter((entry) => entry.public)) {
+    add('R6', 'Medium', 'storage.buckets / ' + bucket.id, 'Storage bucket is public', bucket,
+      'Anyone with a file URL can open it, which can expose documents shared outside the intended audience.',
+      packed('For private files, make the bucket private in Supabase Storage and serve objects through authorized requests or short-lived signed URLs.',
+        '-- Desired bucket setting. Apply through the Storage dashboard or API.\n' +
+        '-- update storage.buckets set public = false where id = ' + literal(bucket.id) + ';'));
+  }
+
+  for (const fn of audit.functions.filter((entry) => entry.prosecdef && (entry.anon_execute || entry.authenticated_execute))) {
+    const pinned = fn.proconfig.some((setting) => /^search_path\s*=/.test(setting));
+    const signature = relation('public', fn.name) + '(' + fn.args + ')';
+    add('R7', pinned ? 'Info' : 'High', 'public.' + fn.name + '(' + fn.args + ')',
+      pinned ? 'Review what this owner-privileged function exposes' : 'Owner-privileged function leaves search_path unset',
+      fn, pinned ? 'The function runs with its owner’s privileges and could expose data or actions beyond the caller’s intended access.'
+        : 'A function that uses the caller’s search path can resolve names unexpectedly while running with elevated privileges.',
+      packed('Review authorization and limit execution to intended roles, including revoking PUBLIC execution where appropriate.' +
+        (pinned ? '' : ' Schema-qualify references before setting an empty search path.'),
+      pinned ? 'revoke execute on function ' + signature + ' from public, anon, authenticated;'
+        : 'alter function ' + signature + " set search_path = '';"));
+  }
+
+  for (const view of audit.views) {
+    const grants = apiGrants(view.grants);
+    const columnGrants = apiGrants(audit.column_grants.filter((grant) => grant.table === view.name));
+    if (view.security_invoker || !(grants.length || columnGrants.length)) continue;
+    const target = relation('public', view.name);
+    const materialized = view.kind === 'materialized';
+    add('R8', 'High', 'public.' + view.name, materialized ? 'API roles have access to a materialized view'
+      : 'API roles have access to a view without security_invoker',
+    { ...view, grants, column_grants: columnGrants },
+    materialized ? 'Client roles may be able to read cached results without the source tables’ per-user restrictions.'
+      : 'The view can use its owner’s access to underlying tables, potentially bypassing the row restrictions users rely on.',
+    materialized ? packed('Remove client grants at their source and expose only approved results through an authorized interface.',
+      'revoke all on ' + target + ' from public, anon, authenticated;')
+      : packed('Use the caller’s permissions and verify the underlying grants and row policies for every intended role.',
+        'alter view ' + target + ' set (security_invoker = true);'));
+  }
+  return findings;
+}
+
+export function sortFindings(findings) {
+  const counts = new Map();
+  return [...findings].sort((a, b) => severities.indexOf(a.severity) - severities.indexOf(b.severity)
+    || Number(a.rule.slice(1)) - Number(b.rule.slice(1)) || a.object.localeCompare(b.object, 'en'))
+    .map((finding) => {
+      const number = (counts.get(finding.rule) ?? 0) + 1;
+      counts.set(finding.rule, number);
+      return { id: finding.rule + '-' + String(number).padStart(2, '0'), ...finding };
+    });
+}
+
+const exportSql = "-- Access review metadata for PostgreSQL 15+ / Supabase.\nwith\napi_roles as (\n  select oid, rolname::text as name\n  from pg_catalog.pg_roles\n  where rolname in ('anon', 'authenticated')\n),\nrelations as (\n  select c.oid, c.relname, c.relkind, c.relrowsecurity, c.relforcerowsecurity,\n         c.reltuples, c.reloptions\n  from pg_catalog.pg_class c\n  join pg_catalog.pg_namespace n on n.oid = c.relnamespace\n  where n.nspname = 'public' and c.relkind in ('r', 'p', 'f', 'v', 'm')\n),\ncolumns as (\n  select c.oid, a.attnum, a.attname\n  from relations c\n  join pg_catalog.pg_attribute a on a.attrelid = c.oid\n  where a.attnum > 0 and not a.attisdropped\n),\ntables as (\n  select c.relname as name, c.relrowsecurity as rls_enabled,\n         c.relforcerowsecurity as rls_forced, c.reltuples as row_estimate,\n         case c.relkind when 'f' then 'foreign' when 'p' then 'partitioned' else 'table' end as kind,\n         array(select a.attname from columns a where a.oid = c.oid\n               order by a.attnum) as columns\n  from relations c\n  where c.relkind in ('r', 'p', 'f')\n),\npolicies as (\n  select schemaname as schema, tablename as \"table\", policyname,\n         permissive, roles, cmd, qual, with_check\n  from pg_catalog.pg_policies\n  where schemaname in ('public', 'storage')\n),\ntable_grants as (\n  select c.relname as \"table\", r.name as grantee, p.privilege\n  from relations c\n  cross join api_roles r\n  cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE',\n                          'TRUNCATE', 'REFERENCES', 'TRIGGER'] ||\n    case when current_setting('server_version_num')::int >= 170000\n         then array['MAINTAIN'] else array[]::text[] end) as p(privilege)\n  where pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege)\n),\ncolumn_grants as (\n  -- Include effective column access that is independent of a table-level grant.\n  select c.relname as \"table\", a.attname as \"column\", r.name as grantee, p.privilege\n  from relations c\n  join columns a on a.oid = c.oid\n  cross join api_roles r\n  cross join (values ('SELECT'), ('INSERT'), ('UPDATE')) as p(privilege)\n  where pg_catalog.has_column_privilege(r.oid, c.oid, a.attnum, p.privilege)\n    and not pg_catalog.has_table_privilege(r.oid, c.oid, p.privilege)\n),\nviews as (\n  select c.relname as name,\n         case c.relkind when 'm' then 'materialized' else 'view' end as kind,\n         coalesce((select o.option_value::boolean\n                   from pg_catalog.pg_options_to_table(c.reloptions) o\n                   where o.option_name = 'security_invoker'), false) as security_invoker,\n         coalesce((select jsonb_agg(to_jsonb(g) - 'table' order by g.grantee, g.privilege)\n                   from table_grants g where g.\"table\" = c.relname), '[]'::jsonb) as grants\n  from relations c\n  where c.relkind in ('v', 'm')\n),\nfunctions as (\n  select p.proname as name, pg_catalog.pg_get_function_identity_arguments(p.oid) as args,\n         p.prosecdef,\n         array(select setting from unnest(p.proconfig) as config(setting)\n               where split_part(setting, '=', 1) = 'search_path') as proconfig,\n         exists (select 1 from api_roles r where r.name = 'anon'\n                 and pg_catalog.has_function_privilege(r.oid, p.oid, 'EXECUTE')) as anon_execute,\n         exists (select 1 from api_roles r where r.name = 'authenticated'\n                 and pg_catalog.has_function_privilege(r.oid, p.oid, 'EXECUTE')) as authenticated_execute\n  from pg_catalog.pg_proc p\n  join pg_catalog.pg_namespace n on n.oid = p.pronamespace\n  where n.nspname = 'public' and p.prokind in ('f', 'w')\n),\nbuckets as (\n  -- Defer parsing the bucket SELECT until the relation is known to exist.\n  -- XMLTABLE decodes the JSON text after query_to_xml transports it.\n  select case when pg_catalog.to_regclass('storage.buckets') is not null then (\n    select x.payload\n    from xmltable('/table/row' passing pg_catalog.query_to_xml(\n      $buckets$\n        select coalesce(jsonb_agg(to_jsonb(b) order by b.id), '[]'::jsonb) as payload\n        from (select id, public, file_size_limit, allowed_mime_types from storage.buckets) b\n      $buckets$, false, false, '') columns payload jsonb path 'string(payload)') x\n  ) else '[]'::jsonb end as items\n)\nselect jsonb_build_object(\n  'tables', coalesce((select jsonb_agg(to_jsonb(t) order by t.name) from tables t), '[]'::jsonb),\n  'policies', coalesce((select jsonb_agg(to_jsonb(p) order by p.schema, p.\"table\", p.policyname)\n                        from policies p), '[]'::jsonb),\n  'table_grants', coalesce((select jsonb_agg(to_jsonb(g) order by g.\"table\", g.grantee, g.privilege)\n                            from table_grants g), '[]'::jsonb),\n  'column_grants', coalesce((select jsonb_agg(to_jsonb(g) order by g.\"table\", g.\"column\", g.grantee, g.privilege)\n                             from column_grants g), '[]'::jsonb),\n  'views', coalesce((select jsonb_agg(to_jsonb(v) order by v.name) from views v), '[]'::jsonb),\n  'functions', coalesce((select jsonb_agg(to_jsonb(f) order by f.name, f.args) from functions f), '[]'::jsonb),\n  'buckets', (select items from buckets),\n  'meta', jsonb_build_object('server_version', current_setting('server_version'),\n                            'generated_at', statement_timestamp())\n) as audit;\n";
+const exportCode = document.getElementById('export-sql');
+const exportStatus = document.getElementById('export-status');
+const input = document.getElementById('audit-json');
+const inputError = document.getElementById('input-error');
+const results = document.getElementById('results');
+const resultsTitle = document.getElementById('results-title');
+const counts = document.getElementById('counts');
+const positive = document.getElementById('positive');
+const cards = document.getElementById('findings');
+const reviewLink = document.getElementById('review-link');
+
+exportCode.textContent = exportSql;
+document.getElementById('copy-export').addEventListener('click', () => copySql(exportCode, exportStatus));
+
+// Keep the placeholder inert until the page has a real review link.
+if (reviewLink.getAttribute('href') === '[CTA_LINK]') {
+  reviewLink.addEventListener('click', (event) => event.preventDefault());
+}
+
+async function copySql(code, status) {
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    status.textContent = 'Copied.';
+    return;
+  } catch {
+    // Clipboard access can be unavailable when opening the file directly.
+  }
+  const selection = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(code);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    if (document.execCommand('copy')) {
+      selection.removeAllRanges();
+      status.textContent = 'Copied.';
+      return;
+    }
+  } catch {
+    // Leave the SQL selected for manual copying.
+  }
+  status.textContent = 'SQL selected. Use your device’s Copy command.';
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function chip(tag, severity, text = severity) {
+  return element(tag, text, 'chip ' + severity.toLowerCase());
+}
+
+function codeBlock(text) {
+  const pre = element('pre');
+  pre.tabIndex = 0;
+  pre.append(element('code', text));
+  return pre;
+}
+
+function findingCard(finding) {
+  const card = element('article', undefined, 'finding');
+  const object = element('p', undefined, 'muted');
+  object.append(element('code', finding.object));
+  card.append(
+    chip('span', finding.severity),
+    element('h3', finding.title),
+    object,
+    element('p', finding.risk),
+    element('h4', 'Suggested fix'),
+    element('p', finding.fix.guidance),
+  );
+  if (finding.fix.sql) {
+    const sql = codeBlock(finding.fix.sql);
+    const button = element('button', 'Copy fix SQL', 'secondary');
+    button.type = 'button';
+    const status = element('span', undefined, 'status muted');
+    status.setAttribute('role', 'status');
+    button.addEventListener('click', () => copySql(sql, status));
+    const toolbar = element('div', undefined, 'toolbar');
+    toolbar.append(button, status);
+    card.append(sql, toolbar);
+  }
+  const evidence = element('details');
+  evidence.append(element('summary', 'Evidence'), codeBlock(JSON.stringify(finding.evidence, null, 2)));
+  card.append(evidence, element('p', 'Confidence · ' + finding.confidence, 'small muted'));
+  return card;
+}
+
+document.getElementById('check-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  let findings;
+  try {
+    const pasted = input.value.trim();
+    const json = pasted.startsWith('"') ? JSON.parse(pasted) : pasted;
+    findings = sortFindings(analyze(parseExport(json)));
+  } catch {
+    results.hidden = true;
+    input.setAttribute('aria-invalid', 'true');
+    inputError.textContent = 'Paste the full JSON from the audit result cell, or copy the single result row as JSON.';
+    input.focus();
+    return;
+  }
+
+  input.removeAttribute('aria-invalid');
+  inputError.textContent = '';
+  counts.replaceChildren(...severities.map((severity) => {
+    const total = findings.filter((finding) => finding.severity === severity).length;
+    return chip('li', severity, severity + ' ' + total);
+  }));
+  cards.replaceChildren();
+  for (const finding of findings) cards.append(findingCard(finding));
+  positive.hidden = findings.some(({ severity }) => severity === 'Critical' || severity === 'High');
+  results.hidden = false;
+  resultsTitle.focus();
+});
+  </script>
+</body>
+</html>
